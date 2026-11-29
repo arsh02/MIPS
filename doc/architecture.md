@@ -7,6 +7,9 @@ forwarding, load-use hazard detection and a **2-bit branch predictor**.
 - **Top level:** `hdl/MIPS_top.vhd`
 - **Testbench:** `sim/TB.vhd`
 - **Build / simulation:** `scripts/Makefile` (open-source, nvc or GHDL), see [Simulation](#simulation)
+- **Princeton version:** the `princeton` branch has the original shared-memory
+  (von Neumann) design. See
+  [Comparison with the Princeton branch](#comparison-with-the-princeton-branch).
 
 ---
 
@@ -24,6 +27,7 @@ forwarding, load-use hazard detection and a **2-bit branch predictor**.
 10. [Module reference](#module-reference)
 11. [Simulation](#simulation)
 12. [Known limitations](#known-limitations)
+13. [Comparison with the Princeton branch](#comparison-with-the-princeton-branch)
 
 ---
 
@@ -420,3 +424,38 @@ make -C scripts waves                    # open in Surfer / GTKWave
 - **No exceptions or interrupts.** Overflow, unaligned accesses and undefined
   opcodes are not trapped; undefined opcodes execute as NOPs.
 - **Small memories.** 256 words each, with address aliasing (see [Address map](#address-map)).
+
+---
+
+## Comparison with the Princeton branch
+
+The `princeton` branch has the original design this one was converted from. Both
+share the same 4-stage pipeline (FD → EX → MEM → WB), instruction subset,
+forwarding unit and top-level ports. They differ in the memory system and in how
+hazards and control flow are handled.
+
+| Aspect | `harvard` (this branch) | `princeton` |
+|--------|-------------------------|-------------|
+| Memories | Separate 256×32 IMEM (ROM) and DMEM (RAM), synthesisable RTL | One shared 256×32 single-port RAM, synthesisable RTL |
+| Code / data space | 256 / 256 words | 64 / 128 words (words 64–127 unreachable) |
+| Memory arbitration | None needed: fetch and data access happen in parallel | `MemoryController` FSM pauses fetch for every `lw`/`sw` |
+| `lw` / `sw` cost | No extra cycles (+1 stall only for load-use) | +2 / +1 cycles |
+| Load-use | 1-cycle stall, then forwarded from WB | Unhandled: the next instruction gets the address |
+| Memory instruction right after `lw` | Works | Not serviced (`lw` reads 0, `sw` is dropped) |
+| Register read 3 instructions after its producer | Register-file bypass | Stale value |
+| Store data | Forwarded | Not forwarded (must be produced ≥ 4 cycles earlier) |
+| Branches | 2-bit predictor (64 entries) in FD, verified in EX, 1-cycle mispredict penalty | No prediction, resolved in MEM, 2 delay slots |
+| Branch target | Standard MIPS: PC + 4 + (imm << 2) | One instruction short; wrong when the branch follows a redirect |
+| `j` / `jal` | Redirect in FD, no penalty, no delay slots | Resolved in MEM, 2 delay slots |
+| `jal` link | `$31` = PC + 4, written in WB in program order | `$31` = PC + 8, written from FD (an older `$31` write can overwrite it) |
+| `jr` | Resolved in EX, wrong-path instruction squashed | Resolved in EX, 1 delay slot |
+| Start-up | Word 0 executes | Word 0 is skipped (`EXHOLD` cycle) |
+| Program file | `mem/imem.mif`; select another with `PROGRAM=` | `mem/SRAM_SP_WRAPPER.mif`; select another with `MIF=` |
+| Synthesis | IMEM infers a distributed ROM, DMEM a distributed RAM | The shared memory infers one distributed RAM |
+
+Because branch and jump behaviour differ (delay slots, target calculation, link
+address), a program is not guaranteed to behave the same on both branches. The
+NOP-padded default program gives the same results on both (`$2 = 2`, `$3 = 3`,
+stored values 7, 2, 3). Two things differ: `$31` holds the different link
+address, and the data lands at different word addresses (from word 0 here, from
+word 128 on `princeton`).
