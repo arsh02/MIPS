@@ -1,3 +1,8 @@
+-- Operand forwarding multiplexers (EX stage).
+--
+-- Select each ALU operand from the ID/EX register data, the EX/MEM ALU result
+-- ("10") or the write-back mux output ("01"), as chosen by ForwardignUnit.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 

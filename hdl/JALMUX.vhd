@@ -1,3 +1,9 @@
+-- JAL link generator (FD stage).
+--
+-- When the instruction in FD is jal, writes PC4in + 4 (= PC + 8) to $31
+-- through the register file's dedicated $31 write port, directly from FD
+-- rather than through the pipeline.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.std_logic_unsigned.all;

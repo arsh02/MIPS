@@ -1,4 +1,10 @@
----- IF/EX reg of 5 stage pipeline ------
+-- ID/EX pipeline register.
+--
+-- Carries the decoded control signals, rs/rt data, sign-extended immediate,
+-- rs/rt/rd numbers, shamt, instr(25:0) and the PC field from IFIDReg into EX.
+-- Async reset clears it to all zeros.
+
+---- ID/EX register of the 4-stage pipeline (FD -> EX -> MEM -> WB) ------
 
 
 library IEEE;

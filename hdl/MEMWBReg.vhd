@@ -1,4 +1,10 @@
----- MEM/WB reg of 5 stage pipeline ------
+-- MEM/WB pipeline register.
+--
+-- Carries the ALU result, destination register, MemtoReg and RegWrite.
+-- The load-data field is commented out: in this design load data reaches the
+-- write-back mux directly from MemoryController. Async reset clears it.
+
+---- MEM/WB register of the 4-stage pipeline (FD -> EX -> MEM -> WB) ------
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;

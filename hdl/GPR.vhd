@@ -1,3 +1,12 @@
+-- General-purpose register file (read in FD, written in WB).
+--
+-- 32 x 32-bit registers; $0 always reads as zero. Two asynchronous read ports.
+-- Two write ports on the rising edge: the WB port, and a $31 port used by JAL
+-- (JALMUX, from FD), which has priority. There is no write-through bypass, so a
+-- register written in a cycle still reads as its old value in that cycle.
+-- readoutreg is a debug read port selected by regselbit. Async reset clears all
+-- registers.
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

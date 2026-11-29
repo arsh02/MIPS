@@ -1,3 +1,8 @@
+-- Immediate extender (FD stage).
+--
+-- Sign-extends the 16-bit immediate to 32 bits. When LUICtrl = '1' (lui) the
+-- immediate is placed in the upper half and the lower half is zero.
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

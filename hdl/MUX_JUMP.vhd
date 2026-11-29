@@ -1,3 +1,8 @@
+-- Next-PC mux for j/jal (MEM stage).
+--
+-- JumpOutput = JumpAddr when JumpControl (EX/MEM Jump) = '1', otherwise the
+-- output of MUXBranch. Jumps have 2 delay slots.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 

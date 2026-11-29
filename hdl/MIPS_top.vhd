@@ -1,3 +1,15 @@
+-- Top level of the MIPS processor (Princeton / von Neumann architecture).
+--
+-- 32-bit MIPS subset, in-order pipeline: FD (fetch + decode) -> EX -> MEM -> WB.
+-- Instructions and data share one single-port 256x32 memory (SRAM_SP_WRAPPER);
+-- MemoryController gives it to either instruction fetch or a load/store each
+-- cycle, stalling fetch and feeding NOPs while data is accessed.
+-- Forwarding: EX/MEM -> EX and WB -> EX. Branches and jumps resolve in MEM
+-- with 2 delay slots; jr resolves in EX with 1.
+-- Ports: clk, reset (async, active high), start (run enable), regselbit /
+-- readoutreg (debug read of a GPR), clk_out.
+-- See doc/architecture.md.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.numeric_std.all;
@@ -302,16 +314,6 @@ component JRMUX is
   );
 end component;
 
-component MUXAfterIM is
-    Port ( clk, reset   : in  std_logic;
-       start        : in  std_logic;
-       MemRead      : in STD_LOGIC;
-       MemWrite     : in STD_LOGIC;
-       Input        : in  std_logic_vector(31 downto 0);
-       MuxDataOut   : out std_logic_vector(31 downto 0);
-       LWDataOut    : out std_logic_vector(31 downto 0)
-       );          
-end component;
 
 
 
@@ -416,7 +418,6 @@ end component;
     signal  FMUX2toALUSig               :   std_logic_vector ( 31 downto 0 );
     signal  ForwardASig                 :   std_logic_vector ( 1  downto 0 );
     signal  ForwardBSig                 :   std_logic_vector ( 1  downto 0 );
-    signal  PCIMMuxtoIMSig              :   std_logic_vector ( 7  downto 0 );
     signal  DstRegFromJALMUX            :   std_logic_vector ( 4  downto 0 );
     signal  DataFromJALMUX              :   std_logic_vector ( 31 downto 0 ); 
     signal  ReadsigFromIMcontroller     :   std_logic;

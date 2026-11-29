@@ -1,3 +1,8 @@
+-- Write-back multiplexer (WB stage).
+--
+-- Despite the name, this holds no memory. Dataout = MemDatain (load data from
+-- MemoryController) when MemtoReg = '1', otherwise ALUResult.
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

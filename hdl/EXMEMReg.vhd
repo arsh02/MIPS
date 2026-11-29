@@ -1,4 +1,10 @@
----- EX/MEM reg of 5 stage pipeline ------
+-- EX/MEM pipeline register.
+--
+-- Carries the ALU result, store data (rt from ID/EX, not forwarded),
+-- destination register, branch target, Zero, jump target and the MEM/WB
+-- control signals. Async reset clears it.
+
+---- EX/MEM register of the 4-stage pipeline (FD -> EX -> MEM -> WB) ------
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;

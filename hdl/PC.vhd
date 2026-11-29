@@ -1,3 +1,8 @@
+-- Program counter (FD stage).
+--
+-- Loads PCin on the rising clock edge. Asynchronous reset, or start = '0',
+-- forces the reset vector 0x00040000.
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

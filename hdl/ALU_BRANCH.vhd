@@ -1,3 +1,10 @@
+-- Branch target adder (EX stage).
+--
+-- BranchAddResult = PCin + (ExtendedIn << 2). PCin is the ID/EX PC field
+-- (PC + 4 of the instruction fetched in the cycle before the branch), so for
+-- sequential code the target is PC_branch + (imm << 2), one instruction short
+-- of standard MIPS.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.std_logic_unsigned.all;

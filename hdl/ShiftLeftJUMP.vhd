@@ -1,3 +1,7 @@
+-- Jump target generator (EX stage).
+--
+-- JumpAddr = PC4(31:28) & instr(25:0) & "00" for j and jal.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 

@@ -38,7 +38,7 @@ WAVES     ?= 0
 SCRIPTS   := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 ROOT      := $(abspath $(SCRIPTS)/..)
 FILELIST  := $(SCRIPTS)/sources.f
-MIF       := $(ROOT)/mem/SRAM_SP_WRAPPER/SRAM_SP_WRAPPER.mif
+MIF       := $(ROOT)/mem/SRAM_SP_WRAPPER.mif
 
 COMP_OUT  := $(ROOT)/comp/$(SIM)
 COMP_LOGS := $(COMP_OUT)/logs

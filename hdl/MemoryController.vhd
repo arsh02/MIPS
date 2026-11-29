@@ -1,4 +1,23 @@
--- The MemoryController replaces the IMController in the Harvard Architecture  
+-- Shared-memory controller (Princeton architecture).
+--
+-- Arbitrates the single-port memory between instruction fetch and data access.
+-- It sees a LW/SW when it reaches EX (ID/EX MemRead = '0', active low;
+-- MemWrite tells SW from LW) and, while the memory serves data, feeds NOPs to
+-- decode (InstrOut = 0) and holds the PC (PCstart = '0').
+--
+--   LOAD    wait for start
+--   EXHOLD  one start-up cycle (word 0 is fetched but not executed)
+--   EXE     fetch at "00" & PC(7:2), instruction to decode
+--   LWHOLD  LW in MEM: read data word, capture it in the Data register
+--   LWMEM   LW in WB: Data drives the write-back mux
+--   SWMEM   SW in MEM: write the data word
+--
+-- Address map: instructions at words 0-63 ("00" & PC(7:2)),
+-- data at words 128-255 ('1' & address(8:2)).
+-- Cost: LW +2 cycles, SW +1 cycle. LWHOLD does not check ID/EX, so a LW or SW
+-- immediately after a LW is not serviced. CSxI is not connected to the memory.
+
+-- Single shared memory for instructions and data (Princeton / von Neumann).
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.all;
@@ -78,7 +97,7 @@ begin
     Datanext <= Data;
     case (currentstate) is
       
-      when LOAD => CSxI <= '0';         -- Writing Instructions to Memory
+      when LOAD => CSxI <= '0';         -- Idle: wait for start (program is preloaded from the .mif)
                    WExI     <= '0';
 --                   DO       <= Instr;
 --                   Addr     <= addrcounter;
@@ -90,7 +109,7 @@ begin
                      nextstate <= LOAD;
                    end if;
                    
-      when EXHOLD => CSxI <= '0';  -- Hold state for reading out instructions
+      when EXHOLD => CSxI <= '0';  -- Start-up: fetch word 0 but send a NOP to decode
                      WExI     <= '0';
                      PCstart  <= '1';
                      Addr     <= PCdiv;
@@ -98,7 +117,7 @@ begin
 
                      nextstate <= EXE;
                      
-      when EXE => CSxI <= '0';  -- Executions of the Instrctions read out of memory
+      when EXE => CSxI <= '0';  -- Execute: fetch instructions from memory
                   WExI     <= '0';
                   PCstart  <= '1';
                   Addr     <= PCdiv;
@@ -112,7 +131,7 @@ begin
                     nextstate <= EXE;
                   end if;
                   
-      when LWHOLD => CSxI <= '0';  -- Hold state for reading out data from the memory
+      when LWHOLD => CSxI <= '0';  -- LW in MEM: read the data word into the Data register
                      WExI     <= '0';
                      PCstart  <= '0';
                      Addr     <= MemDataAddr;
@@ -121,7 +140,7 @@ begin
 
                      nextstate <= LWMEM;
                      
-      when LWMEM => CSxI <= '1';  -- Reading out data from memory for LW instructions
+      when LWMEM => CSxI <= '1';  -- LW in WB: Data register drives the write-back mux
                     WExI    <= '0';
                     PCstart <= '0';
                     Addr    <= MemDataAddr;
@@ -135,7 +154,7 @@ begin
                       nextstate <= EXE;
                     end if;
                     
-      when SWMEM => CSxI <= '0';  -- Writing data to the memory for SW instructiona
+      when SWMEM => CSxI <= '0';  -- SW in MEM: write the data word to memory
                     WExI    <= '1';
                     PCstart <= '0';
                     Addr    <= MemDataAddr;

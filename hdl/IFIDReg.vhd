@@ -1,4 +1,11 @@
----- IF/ID reg of 5 stage pipeline ------
+-- IF/ID pipeline register.
+--
+-- Holds only PC + 4 of the instruction in FD; the instruction itself goes
+-- straight from memory to decode in the same cycle. ID/EX takes this value one
+-- cycle later, so the PC field in ID/EX belongs to the previously fetched
+-- instruction (this sets the branch target, see ALU_BRANCH).
+
+---- IF/ID register (holds PC + 4 only; fetch and decode share the FD stage) ------
 
 
 

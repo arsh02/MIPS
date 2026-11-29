@@ -1,3 +1,12 @@
+-- Main control decoder (FD stage).
+--
+-- Decodes the opcode into datapath controls: RegDst, Branch, Jump, MemRead,
+-- MemtoReg, ALUOp, MemWrite, ALUSrc, LUICtrl, BNECtrl, RegWrite.
+-- MemRead is active low ('0' for LW and SW) and is used by MemoryController to
+-- spot memory instructions. Supported: R-type, addiu, lui, lw, sw, j, jal,
+-- beq, bne; other opcodes decode as a NOP. The jal link ($31) is written
+-- separately by JALMUX.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;

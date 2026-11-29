@@ -1,3 +1,12 @@
+-- Forwarding control unit (EX stage).
+--
+-- ForwardA/ForwardB select the source of the rs/rt ALU operands:
+--   "10"  EX/MEM writes the register  -> forward its ALU result
+--   "01"  MEM/WB writes the register  -> forward the write-back value
+--   "00"  no match                    -> register file value
+-- EX/MEM has priority; $0 is never forwarded. A LW in EX/MEM forwards its
+-- address, not its data (load-use is not detected).
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 

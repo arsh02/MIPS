@@ -1,3 +1,11 @@
+-- ALU control decoder (EX stage).
+--
+-- Maps ALUOp and the funct field to the 4-bit ALU operation:
+--   ALUOp 00 -> add (lw, sw)        01 -> subtract (beq, bne)
+--   ALUOp 10 -> add (addiu, lui)    11 -> decode funct (R-type)
+-- R-type funct: addu, subu, multu, and, or, xor, sll, srl, sra, slt, sltu,
+-- mfhi, mflo, jr (1110). Unknown funct -> 1111 (result 0).
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

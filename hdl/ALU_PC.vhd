@@ -1,3 +1,9 @@
+-- PC incrementer (FD stage).
+--
+-- PC_out = PC_in + 4 when start (PCstart from MemoryController) is '1';
+-- otherwise PC_in, which holds the PC while the shared memory serves a
+-- load/store.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.std_logic_unsigned.all;

@@ -1,3 +1,7 @@
+-- Destination register mux (EX stage).
+--
+-- WriteReg = rd (DstReg) for R-type when RegDst = '1', otherwise rt (SrcReg).
+
 ----------------------------------------------------------------------------------
 -- Company: 
 -- Engineer: 

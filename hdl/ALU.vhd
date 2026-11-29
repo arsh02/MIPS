@@ -1,3 +1,13 @@
+-- Arithmetic logic unit (EX stage).
+--
+-- Operand A is rs; operand B is rt, or the extended immediate when ALUSrc = '1'.
+--   0001 add   0010 sub   0011 multu -> HI/LO   0100 and   0101 or   0110 xor
+--   0111 sll   1000 srl   1001 sra   1010 slt   1011 sltu
+--   1100 mfhi  1101 mflo  1110 pass A (jr target)
+-- HI/LO is a register updated on the clock edge. Zero = '1' when the result is
+-- zero; inverted when BNECtrl = '1' so that Branch AND Zero means taken for bne.
+-- Known issue: slt gives the inverted result when both operands are negative.
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.all;
 use ieee.std_logic_unsigned.all;

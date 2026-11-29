@@ -1,8 +1,8 @@
--- Open-source behavioural model of the Vivado dist_mem_gen IP "SRAM_SP_WRAPPER".
+-- Shared instruction/data memory (Princeton architecture), behavioural model.
 --
--- The Xilinx sources in mem/SRAM_SP_WRAPPER are IEEE-1735 encrypted and cannot
--- be compiled by open-source tools, so this model stands in for them during
--- simulation. It matches the IP configuration (dist_mem_gen v8.0, C_MEM_TYPE=1):
+-- Replaces the Vivado dist_mem_gen IP "SRAM_SP_WRAPPER" (removed from the
+-- repository) with the same entity name, ports and behaviour, so MIPS_top is
+-- unchanged. Matches the IP configuration (dist_mem_gen v8.0, C_MEM_TYPE=1):
 --   * 256 x 32 single-port distributed RAM
 --   * synchronous write on the rising clock edge when we = '1'
 --   * asynchronous (combinational) read on spo
