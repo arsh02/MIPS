@@ -99,7 +99,8 @@ begin
                         result <= x"00000000";
                       end if;
       when "1010" => if (a(31) = '1' and b(31) = '1') then
-                       if (a(30 downto 0) > b(30 downto 0)) then
+                       -- both negative: two's complement orders the same as the low bits
+                       if (a(30 downto 0) < b(30 downto 0)) then
                          result <= x"00000001";
                        else
                          result <= x"00000000";

@@ -39,12 +39,10 @@ end component;
 component GPR is
   Port (clk, reset  : in std_logic;
         RegWrite    : in std_logic;
-	    RegWrite31  : in std_logic;
         readreg1    : in std_logic_vector (4 downto 0);
         readreg2    : in std_logic_vector (4 downto 0);
         writereg    : in std_logic_vector (4 downto 0);
         writedata   : in std_logic_vector (31 downto 0);
-        writedata31 : in std_logic_vector (31 downto 0);
         reg1data    : out std_logic_vector (31 downto 0);
         reg2data    : out std_logic_vector (31 downto 0);
         regselbit   : in std_logic_vector (4 downto 0);
@@ -92,13 +90,77 @@ component Data_Memory is
         );
 end component;
 
-component SRAM_SP_WRAPPER IS
-  PORT (
-    a : IN STD_LOGIC_VECTOR(7 DOWNTO 0);
-    d : IN STD_LOGIC_VECTOR(31 DOWNTO 0);
-    clk : IN STD_LOGIC;
-    we : IN STD_LOGIC;
-    spo : OUT STD_LOGIC_VECTOR(31 DOWNTO 0)
+-- Hazard detection, branch prediction and next-PC selection
+component HazardUnit is
+  port (
+    IDEXMemtoReg : in  std_logic;
+    IDEXRt       : in  std_logic_vector(4 downto 0);
+    FDOpcode     : in  std_logic_vector(5 downto 0);
+    FDRs         : in  std_logic_vector(4 downto 0);
+    FDRt         : in  std_logic_vector(4 downto 0);
+    Stall        : out std_logic
+  );
+end component;
+
+component BranchPredictor is
+  generic (
+    IDX_BITS : natural := 6
+  );
+  port (
+    clk, reset : in  std_logic;
+    LookupPC4  : in  std_logic_vector(31 downto 0);
+    PredTaken  : out std_logic;
+    UpdateEn   : in  std_logic;
+    UpdatePC4  : in  std_logic_vector(31 downto 0);
+    Taken      : in  std_logic
+  );
+end component;
+
+component NextPC is
+  port (
+    PC             : in  std_logic_vector(31 downto 0);
+    PC4            : in  std_logic_vector(31 downto 0);
+    Stall          : in  std_logic;
+    FDJump         : in  std_logic;
+    FDJumpTarget   : in  std_logic_vector(31 downto 0);
+    FDBranch       : in  std_logic;
+    FDPredTaken    : in  std_logic;
+    FDBranchTarget : in  std_logic_vector(31 downto 0);
+    EXBranch       : in  std_logic;
+    EXTaken        : in  std_logic;
+    EXPredTaken    : in  std_logic;
+    EXPC4          : in  std_logic_vector(31 downto 0);
+    EXBranchTarget : in  std_logic_vector(31 downto 0);
+    EXJR           : in  std_logic;
+    EXJRTarget     : in  std_logic_vector(31 downto 0);
+    PCNext         : out std_logic_vector(31 downto 0);
+    Flush          : out std_logic;
+    Mispredict     : out std_logic
+  );
+end component;
+
+-- Harvard architecture: separate instruction and data memories
+component IMEM is
+  generic (
+    ADDR_WIDTH : natural := 8;
+    INIT_FILE  : string  := "imem.mif"
+  );
+  port (
+    addr  : in  std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    instr : out std_logic_vector(31 downto 0)
+  );
+end component;
+
+component DMEM is
+  generic (
+    ADDR_WIDTH : natural := 8
+  );
+  port (
+    clk   : in  std_logic;
+    we    : in  std_logic;
+    addr  : in  std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    wdata : in  std_logic_vector(31 downto 0);
+    rdata : out std_logic_vector(31 downto 0)
   );
 end component;
 
@@ -121,30 +183,13 @@ component ControlUnit is
 			ALUSrc			:	out	std_logic;
 			LUICtrl         	:   	out 	std_logic;
 			RegWrite		:	out	std_logic;
-		    	BNECtrl         	:   	out 	std_logic	
+		    	BNECtrl         	:   	out 	std_logic;
+            Link            :   out std_logic	
 					
 	);
 end component;
 
-component MUX_JUMP is
-  Port (
-        JumpAddr    :   in      std_logic_vector ( 31 downto 0  );
-        BranchOut   :   in      std_logic_vector ( 31 downto 0 );
-        JumpControl :   in      std_logic;
-        JumpOutput  :   out     std_logic_vector ( 31 downto 0 )   
-        );
-end component;
 
-component MUXBranch is
-    Port (
-            Branch          : in    std_logic;
-            Zero            : in    std_logic;
-            PCin            : in    std_logic_vector(31 downto 0);
-            BranchAddResult : in    std_logic_vector(31 downto 0);
-            PCout           : out   std_logic_vector(31 downto 0)
-            
-        );
-end component;
 
 component ShiftLeftJUMP is
     Port (
@@ -217,6 +262,9 @@ end component;
 component IDEXReg is
     Port (
             clk, reset          :   in  std_logic;
+            Bubble              :   in  std_logic;
+            PredTaken           :   in  std_logic;
+            Link                :   in  std_logic;
             IFIDregPCOut        :   in  std_logic_vector (31 downto 0);
             reg1data            :   in  std_logic_vector (31 downto 0);
             reg2data            :   in  std_logic_vector (31 downto 0);
@@ -254,86 +302,35 @@ component IDEXReg is
             IDEXMemWrite        :   out std_logic;
             IDEXALUSrc          :   out std_logic;            
             IDEXRegWrite        :   out std_logic;
-            IDEXBNECtrl         :   out std_logic
+            IDEXBNECtrl         :   out std_logic;
+            IDEXPredTaken       :   out std_logic;
+            IDEXLink            :   out std_logic
      );
 end component;
 
 
-component IFIDReg is
-    Port (  
-            clk, reset          :   in  std_logic;
-            FourAddedPCin       :   in  std_logic_vector(31 downto 0);
-            Instr               :   in  std_logic_vector(31 downto 0);
-            IFIDregPCOut        :   out std_logic_vector(31 downto 0)
---            IFIDreginstr        :   out std_logic_vector(31 downto 0)
-         );
-end component;
 
 component MEMWBReg is
     Port (
             clk, reset          :   in  std_logic;
             ALUResult           :   in  std_logic_vector ( 31 downto 0 );    
---            DMDataout           :   in  std_logic_vector ( 31 downto 0 );
+              DMDataout           :   in  std_logic_vector ( 31 downto 0 );
             EXWriteReg          :   in  std_logic_vector ( 4  downto 0 );
             EXMemtoReg          :   in  std_logic;         
             EXRegWrite          :   in  std_logic;
             WBALUResult         :   out std_logic_vector ( 31 downto 0 );    
---            WBDMDataout         :   out std_logic_vector ( 31 downto 0 );
+              WBDMDataout         :   out std_logic_vector ( 31 downto 0 );
             WBEXWriteReg        :   out std_logic_vector ( 4  downto 0 );
             WBEXMemtoReg        :   out std_logic;         
             WBEXRegWrite        :   out std_logic
          );
 end component;
 
-component JALMUX is
-  Port (InstructionIn   :   in  std_logic_vector(5 downto 0);
-        PC4in           :   in  std_logic_vector(31 downto 0);    
-        WriteDataOut    :   out std_logic_vector(31 downto 0);
-	      RegWriteFrmJAL	:   out std_logic       
-         );
-end component;
-
-component JRMUX is
-  Port (
-        ALUCtrl	    :   in  std_logic_vector( 3 downto 0);
-        PCin        :   in  std_logic_vector(31 downto 0);
-        ALUResultIn :   in  std_logic_vector(31 downto 0);
-        PCout       :   out std_logic_vector(31 downto 0)
-  );
-end component;
-
-component MUXAfterIM is
-    Port ( clk, reset   : in  std_logic;
-       start        : in  std_logic;
-       MemRead      : in STD_LOGIC;
-       MemWrite     : in STD_LOGIC;
-       Input        : in  std_logic_vector(31 downto 0);
-       MuxDataOut   : out std_logic_vector(31 downto 0);
-       LWDataOut    : out std_logic_vector(31 downto 0)
-       );          
-end component;
 
 
 
-component MemoryController is
-    Port ( clk          : in STD_LOGIC;
-       reset        : in STD_LOGIC;
-       start        : in std_logic;
-       MemRead      : in STD_LOGIC;
-       MemWrite     : in STD_LOGIC;
-       DataIn       : in STD_LOGIC_VECTOR (31 downto 0);
-       DataAddr     : in STD_LOGIC_VECTOR (7 downto 0);
-       PCin         : in std_logic_vector(7 downto 0);
-       DO           : out STD_LOGIC_VECTOR (31 downto 0);
-       Input        : in  std_logic_vector(31 downto 0);
-       InstrOut     : out std_logic_vector(31 downto 0);
-       DataOut      : out std_logic_vector(31 downto 0);
-       Addr         : out STD_LOGIC_VECTOR (7 downto 0);
-       CSxI         : out STD_LOGIC;
-       WExI         : out std_logic;
-       PCstart      : out std_logic    
-       );
-end component;
+
+
 
 
 
@@ -344,13 +341,9 @@ end component;
 
   
     signal  PC4toIFIDRegSig             :   std_logic_vector ( 31 downto 0 );
-    signal  PC4fromIFIDRegSig           :   std_logic_vector ( 31 downto 0 );
     signal  PC4fromIDEXRegSig           :   std_logic_vector ( 31 downto 0 );
     signal  PC4fromALUBranchSig         :   std_logic_vector ( 31 downto 0 );
     signal  PC4fromEXMEMRegSig          :   std_logic_vector ( 31 downto 0 );
-    signal  AddrfromBMuxtoJMuxSig       :   std_logic_vector ( 31 downto 0 );
-    signal  AddrfromJumpMuxSig          :   std_logic_vector ( 31 downto 0 );
-    signal  AddrfromJumpRMuxSig         :   std_logic_vector ( 31 downto 0 );
     signal  PCtoIMSig                   :   std_logic_vector ( 31 downto 0 );
     signal  InstructiontoIFIDRegSig     :   std_logic_vector ( 31 downto 0 );
     signal  InstructionFrmIFIDRegSig    :   std_logic_vector ( 31 downto 0 );
@@ -372,9 +365,26 @@ end component;
     signal  ReadData2fromEXRegSig       :   std_logic_vector ( 31 downto 0 );
     signal  RegDstMuxFromEXMEMRegSig    :   std_logic_vector ( 4  downto 0 );
     signal  RegDstMuxFromWBRegSig       :   std_logic_vector ( 4  downto 0 );
-    signal  RYsig                       :   std_logic;
-    signal  RYsig1                      :   std_logic;
     signal  DataOutFromDMSig            :   std_logic_vector ( 31 downto 0 );
+    signal  InstrFromIMEMSig            :   std_logic_vector ( 31 downto 0 );
+    -- hazards / branch prediction
+    signal  StallSig                    :   std_logic;   -- load-use stall
+    signal  FlushSig                    :   std_logic;   -- squash FD (mispredict / JR)
+    signal  BubbleSig                   :   std_logic;   -- NOP into ID/EX
+    signal  MispredictSig               :   std_logic;
+    signal  PCNextSig                   :   std_logic_vector ( 31 downto 0 );
+    signal  BHTPredSig                  :   std_logic;
+    signal  PredTakenFDSig              :   std_logic;
+    signal  PredTakenFromIDEXSig        :   std_logic;
+    signal  BranchTargetFDSig           :   std_logic_vector ( 31 downto 0 );
+    signal  JumpTargetFDSig             :   std_logic_vector ( 31 downto 0 );
+    signal  TakenEXSig                  :   std_logic;
+    signal  JRinEXSig                   :   std_logic;
+    -- JAL link through the pipeline
+    signal  LinksigToIDEX               :   std_logic;
+    signal  LinksigFromIDEX             :   std_logic;
+    signal  EXResultSig                 :   std_logic_vector ( 31 downto 0 );
+    signal  EXWriteRegSig               :   std_logic_vector ( 4  downto 0 );
     signal  ALUResultFromWBRegSig       :   std_logic_vector ( 31 downto 0 );
     signal  DataOutDMFromWBRegSig       :   std_logic_vector ( 31 downto 0 );
     signal  DataOutWBMUXSig             :   std_logic_vector ( 31 downto 0 );
@@ -416,20 +426,7 @@ end component;
     signal  FMUX2toALUSig               :   std_logic_vector ( 31 downto 0 );
     signal  ForwardASig                 :   std_logic_vector ( 1  downto 0 );
     signal  ForwardBSig                 :   std_logic_vector ( 1  downto 0 );
-    signal  PCIMMuxtoIMSig              :   std_logic_vector ( 7  downto 0 );
-    signal  DstRegFromJALMUX            :   std_logic_vector ( 4  downto 0 );
-    signal  DataFromJALMUX              :   std_logic_vector ( 31 downto 0 ); 
-    signal  ReadsigFromIMcontroller     :   std_logic;
-    signal  WritesigFromIMcontroller    :   std_logic;
-    signal  AddrFromController          :   std_logic_vector ( 7  downto 0 );
-    signal  InstrFromController         :   std_logic_vector ( 31 downto 0 );
     signal  Ntclock			            :   std_logic; 
-    signal  RegWrite31sig		        :   std_logic; 
-    signal  PCstartsig		            :   std_logic;     
-    signal  AddrtoMemory                :   std_logic_vector ( 7  downto 0 );
-    signal  DatatoMemory                :   std_logic_vector ( 31 downto 0 );    
-    signal  ReadtoMemory		        :   std_logic; 
-    signal  WritetoMemory               :   std_logic;    
     
 
 begin
@@ -465,12 +462,10 @@ begin
             clk         => clk,
             reset       => reset,
             RegWrite    => RegWritesigFromWB,
-              RegWrite31  => RegWrite31sig,
             readreg1    => InstructionFrmIMMux( 25 downto 21 ),
             readreg2    => InstructionFrmIMMux( 20 downto 16 ), 
             writereg    => RegDstMuxFromWBRegSig,
             writedata   => DataOutWBMUXSig,
-              writedata31 => DataFromJALMUX,
             reg1data    => ReadData1toIDEXRegSig,
             reg2data    => ReadData2toIDEXRegSig,
             regselbit   => regselbit,
@@ -493,14 +488,14 @@ begin
     port map(
              clk    => clk,
              reset  => reset,
-             PCin   => AddrfromJumpRMuxSig,
+             PCin   => PCNextSig,
              PCout  => PCtoIMSig,
 	     start   => start
     );   
     
     ALU_PC_inst     : ALU_PC
     port map(
-            start   => PCstartsig,
+            start   => start,
             PC_in   => PCtoIMSig,
             PC_out  => PC4toIFIDRegSig
     );
@@ -542,33 +537,21 @@ begin
             ALUSrc          =>   ALUSrcsigToIDEX  ,
             LUICtrl         =>   LUICtrlsig       ,
             BNECtrl         =>   BNECtrlsigToIDEX ,
+            Link            =>   LinksigToIDEX    ,
             RegWrite        =>   RegWritesigToIDEX
     );
     
-    MUX_JUMP_inst           : MUX_JUMP
-    port map(
-            JumpAddr      =>        JumpAddrFromEXMemSig,
-            BranchOut     =>        AddrfromBMuxtoJMuxSig,
-            JumpControl   =>        JumpsigFromEX,
-            JumpOutput    =>        AddrfromJumpMuxSig              
-    );
     
-    MUXBranchinst           :   MUXBranch
-    Port map(
-                Branch          =>      BranchsigFromEX,
-                Zero            =>      ZeroSigFromEX,
-                PCin            =>      PC4toIFIDRegSig,
-                BranchAddResult =>      PC4fromEXMEMRegSig,
-                PCout           =>      AddrfromBMuxtoJMuxSig
-                
-            );
     
-    ShiftLeftJUMPinst        :  ShiftLeftJUMP
+    ShiftLeftJUMPinst        :  ShiftLeftJUMP           -- FD stage: J/JAL target
     Port map(
-                InstrionIn  =>  IntstrJFromIDEXRegSig,
-                PC4         =>  PC4fromIDEXRegSig( 31 downto 28 ),
-                JumpAddr    =>  JumpAddrToEXMemSig
+                InstrionIn  =>  InstructionFrmIMMux( 25 downto 0 ),
+                PC4         =>  PC4toIFIDRegSig( 31 downto 28 ),
+                JumpAddr    =>  JumpTargetFDSig
             );
+
+    -- Jumps resolve in FD, so nothing is carried down the pipeline.
+    JumpAddrToEXMemSig  <= (others => '0');
     
     ForwardignUnitinst      :   ForwardignUnit
     Port map( 
@@ -602,9 +585,9 @@ begin
                 reset               =>       reset,
                 Zero                =>       ZeroToEX,
                 BranchPCout         =>       PC4fromALUBranchSig,
-                aluresult           =>       ALUResultToEXMEMRegSig,
-                sdata2              =>       ReadData2fromIDEXRegSig,
-                WriteReg            =>       RegDstMuxToEXMEMRegSig,
+                aluresult           =>       EXResultSig,
+                sdata2              =>       FMUX2toALUSig,            -- forwarded store data
+                WriteReg            =>       EXWriteRegSig,
                 JumpAddr            =>       JumpAddrToEXMemSig,
                 IDEXBranch          =>       BranchsigFromIDEX  ,
                 IDEXJump            =>       JumpsigFromIDEX    ,
@@ -630,7 +613,10 @@ begin
         Port map(
                 clk                 =>      clk,  
                 reset               =>      reset,
-                IFIDregPCOut        =>      PC4fromIFIDRegSig,
+                Bubble              =>      BubbleSig,
+                PredTaken           =>      PredTakenFDSig,
+                Link                =>      LinksigToIDEX,
+                IFIDregPCOut        =>      PC4toIFIDRegSig,
                 reg1data            =>      ReadData1toIDEXRegSig,
                 reg2data            =>      ReadData2toIDEXRegSig,
                 extended            =>      SignExtentoIDEXRegSig,
@@ -667,31 +653,24 @@ begin
                 IDEXMemWrite        =>      MemWritesigFromIDEX,
                 IDEXALUSrc          =>      ALUSrcsigFromIDEX  ,
                 IDEXRegWrite        =>      RegWritesigFromIDEX ,
-                IDEXBNECtrl         =>      BNECtrlsigFromIDEX
+                IDEXBNECtrl         =>      BNECtrlsigFromIDEX,
+                IDEXPredTaken       =>      PredTakenFromIDEXSig,
+                IDEXLink            =>      LinksigFromIDEX
          );
     
     
-    IFIDReginst     :   IFIDReg                    
-        Port map(  
-                clk                 =>      clk,       
-                reset               =>      reset,
-                FourAddedPCin       =>      PC4toIFIDRegSig,
-                Instr               =>      InstructionFrmIMMux,
-                IFIDregPCOut        =>      PC4fromIFIDRegSig
---                IFIDreginstr        =>      InstructionFrmIFIDRegSig
-             );
     
     MEMWBReginst    :   MEMWBReg
         Port map(
                 clk                 =>      clk,  
                 reset               =>      reset,
                 ALUResult           =>      ALUResultFromEXMEMRegSig,
---                DMDataout           =>      DataOutFromDMSig,
+                DMDataout           =>      DataOutFromDMSig,
                 EXWriteReg          =>      RegDstMuxFromEXMEMRegSig,
                 EXMemtoReg          =>      MemtoRegsigFromEX,
                 EXRegWrite          =>      RegWritesigFromEX,
                 WBALUResult         =>      ALUResultFromWBRegSig,
---                WBDMDataout         =>      DataOutDMFromWBRegSig,
+                WBDMDataout         =>      DataOutDMFromWBRegSig,
                 WBEXWriteReg        =>      RegDstMuxFromWBRegSig,
                 WBEXMemtoReg        =>      MemtoRegsigFromWB,
                 WBEXRegWrite        =>      RegWritesigFromWB
@@ -700,64 +679,99 @@ begin
     
         
              
---    SRAM_SP_WRAPPER_inst    : SRAM_SP_WRAPPER
---             port map(
---                     ClkxCI      => clk,
---                     CSxSI       => ReadtoMemory,            -- Active Low
---                     WExSI       => WritetoMemory,            --Active Low
---                     AddrxDI     => AddrtoMemory,
---                     RYxSO       => RYsig,
---                     DataxDI     => DatatoMemory,
---                     DataxDO     => DataOutFromDMSig       
---             );
-
-    SRAM_SP_WRAPPER_inst    : SRAM_SP_WRAPPER
-             port map(
-                    a           => AddrtoMemory,
-                    d           => DatatoMemory,
-                    clk         => clk, 
-                    we          => WritetoMemory,
-                    spo         => DataOutFromDMSig    
-             );      
-             
-        
-    JALMUXinst      :   JALMUX
-      Port map  (
-            InstructionIn           =>      InstructionFrmIMMux( 31 downto 26 ),
-            PC4in                   =>      PC4toIFIDRegSig,
-            WriteDataOut            =>      DataFromJALMUX,
-            RegWriteFrmJAL          =>      RegWrite31sig    
-             );
-             
-    JRMUXinst       :   JRMUX
-      Port map(
-	    ALUCtrl		    =>	    ALUCtrlSig,
-            PCin                    =>      AddrfromJumpMuxSig,
-            ALUResultIn             =>      ALUResultToEXMEMRegSig,
-            PCout                   =>      AddrfromJumpRMuxSig    
-            );
-    
- 
-    
-    MemoryController_inst       :       MemoryController
-    port map 
-        (   clk                     =>  clk,
-            reset                   =>  reset,
-            start                   =>  start,
-            MemRead                 =>  MemReadsigFromIDEX,
-            MemWrite                =>  MemWritesigFromIDEX,
-            DataIn                  =>  ReadData2fromEXRegSig,
-            DataAddr                =>  ALUResultFromEXMEMRegSig(9 downto 2),
-            PCin                    =>  PCtoIMSig( 7 downto 0 ),
-            DO                      =>  DatatoMemory,
-            Addr                    =>  AddrtoMemory,
-            CSxI                    =>  ReadtoMemory,
-            WExI                    =>  WritetoMemory,
-            Input                   => DataOutFromDMSig,
-            InstrOut                => InstructionFrmIMMux,
-            DataOut                 => DataOutDMFromWBRegSig,  
-            PCstart                 =>  PCstartsig 
+    -- Instruction memory: fetched every cycle at PC, decoded in the same cycle.
+    IMEM_inst   : IMEM
+        port map(
+                addr    => PCtoIMSig( 9 downto 2 ),
+                instr   => InstrFromIMEMSig
         );
+
+    -- Fetch NOPs until the processor is started.
+    InstructionFrmIMMux <= InstrFromIMEMSig when start = '1' else (others => '0');
+
+    -- Data memory: accessed in the MEM stage (EX/MEM register outputs).
+    DMEM_inst   : DMEM
+        port map(
+                clk     => clk,
+                we      => MemWritesigFromEX,
+                addr    => ALUResultFromEXMEMRegSig( 9 downto 2 ),
+                wdata   => ReadData2fromEXRegSig,
+                rdata   => DataOutFromDMSig
+        );
+
+
+
+    ------------------------------------------------------------------
+    -- Data hazards: load-use stall
+    ------------------------------------------------------------------
+    HazardUnitinst  :   HazardUnit
+      Port map(
+            IDEXMemtoReg            =>      MemtoRegsigFromIDEX,
+            IDEXRt                  =>      InstrRTfromIDEXRegSig,
+            FDOpcode                =>      InstructionFrmIMMux( 31 downto 26 ),
+            FDRs                    =>      InstructionFrmIMMux( 25 downto 21 ),
+            FDRt                    =>      InstructionFrmIMMux( 20 downto 16 ),
+            Stall                   =>      StallSig
+            );
+
+    BubbleSig       <= StallSig or FlushSig;
+
+    ------------------------------------------------------------------
+    -- Control hazards: 2-bit branch prediction, resolved in EX
+    ------------------------------------------------------------------
+    -- FD: branch target = PC + 4 + (sign-extended offset << 2)
+    ALU_BRANCH_FD_inst  : ALU_BRANCH
+    port map(
+            PCin            => PC4toIFIDRegSig,
+            ExtendedIn      => SignExtentoIDEXRegSig,
+            BranchAddResult => BranchTargetFDSig
+    );
+
+    BranchPredictorinst : BranchPredictor
+      Port map(
+            clk                     =>      clk,
+            reset                   =>      reset,
+            LookupPC4               =>      PC4toIFIDRegSig,
+            PredTaken               =>      BHTPredSig,
+            UpdateEn                =>      BranchsigFromIDEX,
+            UpdatePC4               =>      PC4fromIDEXRegSig,
+            Taken                   =>      TakenEXSig
+            );
+
+    PredTakenFDSig  <= BranchsigToIDEX and BHTPredSig;
+
+    -- EX: actual outcome (Zero already accounts for BNE) and JR detection
+    TakenEXSig      <= BranchsigFromIDEX and ZeroToEX;
+    JRinEXSig       <= '1' when ALUCtrlSig = "1110" else '0';
+
+    -- JAL: write the return address (PC+4) to $31 through the normal
+    -- EX -> MEM -> WB path, so it is ordered with older writes and is
+    -- forwarded like any other result.
+    EXResultSig     <= PC4fromIDEXRegSig when LinksigFromIDEX = '1' else ALUResultToEXMEMRegSig;
+    EXWriteRegSig   <= "11111"           when LinksigFromIDEX = '1' else RegDstMuxToEXMEMRegSig;
+
+    NextPCinst      :   NextPC
+      Port map(
+            PC                      =>      PCtoIMSig,
+            PC4                     =>      PC4toIFIDRegSig,
+            Stall                   =>      StallSig,
+            FDJump                  =>      JumpsigToIDEX,
+            FDJumpTarget            =>      JumpTargetFDSig,
+            FDBranch                =>      BranchsigToIDEX,
+            FDPredTaken             =>      BHTPredSig,
+            FDBranchTarget          =>      BranchTargetFDSig,
+            EXBranch                =>      BranchsigFromIDEX,
+            EXTaken                 =>      TakenEXSig,
+            EXPredTaken             =>      PredTakenFromIDEXSig,
+            EXPC4                   =>      PC4fromIDEXRegSig,
+            EXBranchTarget          =>      PC4fromALUBranchSig,
+            EXJR                    =>      JRinEXSig,
+            EXJRTarget              =>      ALUResultToEXMEMRegSig,
+            PCNext                  =>      PCNextSig,
+            Flush                   =>      FlushSig,
+            Mispredict              =>      MispredictSig
+            );
+             
 
  
     

@@ -15,7 +15,8 @@ entity ControlUnit is
 			ALUSrc			:	out	std_logic;
 			LUICtrl         :   out std_logic;
 			RegWrite		:	out	std_logic;
-			BNECtrl         :   out std_logic	
+			BNECtrl         :   out std_logic;
+			Link            :   out std_logic     -- JAL: write PC+4 to $31
 	);
 end ControlUnit;
 
@@ -40,6 +41,7 @@ begin
 	ALUOp		<=	"00";
 	MemtoReg	<=	'0';
 	RegDst     	<=	'0';
+	Link        <=  '0';
 
 -- Based on the instruction's Opcode -- 
 -- send the control signals --
@@ -86,7 +88,9 @@ begin
 		    Jump <= '1';
 		
 		when "000011"	=>	-- X"03" jal
-		    Jump <= '1'; 
+		    Jump <= '1';
+		    RegWrite <= '1';   -- link value and $31 are substituted in EX
+		    Link     <= '1';
 		     
 		when "000100"	=>	-- X"04" beq
 			ALUOp		<=	"01";

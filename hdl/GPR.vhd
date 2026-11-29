@@ -35,12 +35,10 @@ use ieee.std_logic_unsigned.all;
 entity GPR is
   Port (clk, reset  : in std_logic;
         RegWrite    : in std_logic;
-	RegWrite31  : in std_logic;
         readreg1    : in std_logic_vector (4 downto 0);
         readreg2    : in std_logic_vector (4 downto 0);
         writereg    : in std_logic_vector (4 downto 0);
         writedata   : in std_logic_vector (31 downto 0);
-	   writedata31  : in std_logic_vector (31 downto 0);
         reg1data    : out std_logic_vector (31 downto 0);
         reg2data    : out std_logic_vector (31 downto 0);
         regselbit   : in std_logic_vector (4 downto 0);
@@ -55,7 +53,7 @@ signal gpr: gpr_type;
 
 begin
 
-    process(clk, reset, writereg, RegWrite, RegWrite31, writedata, writedata31)
+    process(clk, reset, writereg, RegWrite, writedata)
     begin  
      
         if (reset = '1') then
@@ -71,10 +69,6 @@ begin
             if (RegWrite = '1') then 
                 gpr(conv_integer(writereg)) <= writedata;	
             end if;  
-
-	    if(RegWrite31 = '1') then
-		gpr(31)			    <= writedata31; 
-	    end if;
          
         end if;
     end process;
@@ -85,22 +79,28 @@ begin
     
 
     
-    process(readreg1, readreg2, gpr )
+    -- Read ports with write-through bypass: a register written this cycle by
+    -- WB is returned to the reader in the same cycle, so an instruction three
+    -- after its producer sees the new value. Without it the read happens
+    -- before the clock edge that performs the write.
+    process(readreg1, readreg2, gpr, RegWrite, writereg, writedata)
     begin
         if (conv_integer(readreg1)= 0) then
             reg1data <= x"00000000";
+        elsif (RegWrite = '1' and readreg1 = writereg) then
+            reg1data <= writedata;
         else
             reg1data <= gpr(conv_integer(readreg1));
         end if;
-        
---        if (conv_integer(readreg2)= 0) then
-          if (conv_integer(readreg2)= 0 ) then
+
+        if (conv_integer(readreg2)= 0 ) then
             reg2data <= x"00000000";
+        elsif (RegWrite = '1' and readreg2 = writereg) then
+            reg2data <= writedata;
         else
             reg2data <= gpr(conv_integer(readreg2));
         end if;
-               
-    end process; 
+    end process;
     
     readoutreg  <= gpr(conv_integer(regselbit));                    
 

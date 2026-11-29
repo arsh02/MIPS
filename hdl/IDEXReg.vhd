@@ -8,6 +8,9 @@ use IEEE.STD_LOGIC_1164.ALL;
 entity IDEXReg is
     Port (
             clk, reset          :   in  std_logic;
+            Bubble              :   in  std_logic;   -- load the register with a NOP (stall / squash)
+            PredTaken           :   in  std_logic;   -- branch predicted taken in FD
+            Link                :   in  std_logic;   -- JAL
             IFIDregPCOut        :   in  std_logic_vector (31 downto 0);
             reg1data            :   in  std_logic_vector (31 downto 0);
             reg2data            :   in  std_logic_vector (31 downto 0);
@@ -45,14 +48,16 @@ entity IDEXReg is
             IDEXMemWrite        :   out std_logic;
             IDEXALUSrc          :   out std_logic;            
             IDEXRegWrite        :   out std_logic;
-            IDEXBNECtrl         :   out std_logic
+            IDEXBNECtrl         :   out std_logic;
+            IDEXPredTaken       :   out std_logic;
+            IDEXLink            :   out std_logic
      );
 end IDEXReg;
 
 architecture Behavioral of IDEXReg is
 
 --- Signal Definition to store the in port values ---
-signal piplinereg, piplineregnext : std_logic_vector(184 downto 0);
+signal piplinereg, piplineregnext : std_logic_vector(186 downto 0);
 
 begin
 
@@ -71,11 +76,11 @@ end process;
 --process (IFIDregPCOut,reg1data,reg2data,extended,InstructionRT,InstructionRDst,RegDst,Branch,Jump, MemRead, MemtoReg,ALUOp,MemWrite, 
 --        ALUSrc, RegWrite, BNECtrl, IntructionJump )
 --begin
-process(reset, piplinereg, IFIDregPCOut, reg1data, reg2data, extended, InstructionRT, InstructionRDst, RegDst, Branch, Jump, MemRead, MemtoReg, ALUOp, MemWrite, ALUSrc, RegWrite, BNECtrl, IntructionJump, InstructionRS, shamt)
+process(reset, Bubble, PredTaken, Link, piplinereg, IFIDregPCOut, reg1data, reg2data, extended, InstructionRT, InstructionRDst, RegDst, Branch, Jump, MemRead, MemtoReg, ALUOp, MemWrite, ALUSrc, RegWrite, BNECtrl, IntructionJump, InstructionRS, shamt)
 begin
 piplineregnext <=   piplinereg;
-	if (reset = '1') then
-		piplineregnext <=   ( others => '0' );
+	if (reset = '1' or Bubble = '1') then
+		piplineregnext <=   ( others => '0' );   -- all-zero = NOP
 	else	
 		piplineregnext ( 31  downto 0  )  <=   IFIDregPCOut;
 		piplineregnext ( 63  downto 32 )  <=   reg1data;
@@ -96,6 +101,8 @@ piplineregnext <=   piplinereg;
 		piplineregnext ( 174 downto 149)  <=   IntructionJump;
 		piplineregnext ( 179 downto 175)  <=   InstructionRS;
 		piplineregnext ( 184 downto 180)  <=   shamt;
+		piplineregnext ( 185 )            <=   PredTaken;
+		piplineregnext ( 186 )            <=   Link;
         end if;
 end process;
 
@@ -121,5 +128,7 @@ IDEXBNECtrl                       <=   piplinereg ( 148 )          ;
 IDEXIntructionJump                <=   piplinereg ( 174 downto 149); 
 IDEXInstructionRS                 <=   piplinereg ( 179 downto 175);
 IDEXShamt			  <=   piplinereg ( 184 downto 180);
+IDEXPredTaken                     <=   piplinereg ( 185 )          ;
+IDEXLink                          <=   piplinereg ( 186 )          ;
 
 end Behavioral;
