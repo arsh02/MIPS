@@ -29,6 +29,8 @@
 #                                              (default: mem/imem.mif)
 
 SHELL       := /bin/bash
+# .SHELLFLAGS needs GNU Make >= 3.82 (macOS ships 3.81), so recipes that pipe
+# through tee also run 'set -o pipefail' themselves.
 .SHELLFLAGS := -o pipefail -c
 
 SIM       ?= nvc
@@ -97,7 +99,7 @@ elab:    $(ELABORATED)
 $(ANALYSED): $(SOURCES) $(FILELIST) | check-tool
 	@mkdir -p $(MKWORK) $(COMP_LOGS)
 	@echo "[$(SIM)] analysing $(words $(SOURCES)) files (VHDL-$(STD)) -> $(COMP_LOGS)/compile.log"
-	@cd $(COMP_OUT) && $(ANALYSE) 2>&1 | tee $(COMP_LOGS)/compile.log
+	@cd $(COMP_OUT) && set -o pipefail && $(ANALYSE) 2>&1 | tee $(COMP_LOGS)/compile.log
 	@touch $@
 
 # IMEM loads imem.mif from the current directory. nvc does this during
@@ -108,7 +110,7 @@ $(ELABORATED): $(ANALYSED) $(PROGRAM)
 	@mkdir -p $(SIM_OUT)
 	@cp $(PROGRAM) $(SIM_OUT)/imem.mif
 	@echo "[$(SIM)] elaborating $(TOP) with $(notdir $(PROGRAM)) -> $(COMP_LOGS)/elab.log"
-	@cd $(SIM_OUT) && $(ELABORATE) 2>&1 | tee $(COMP_LOGS)/elab.log
+	@cd $(SIM_OUT) && set -o pipefail && $(ELABORATE) 2>&1 | tee $(COMP_LOGS)/elab.log
 	@echo "$(PROGRAM)" > $@
 
 # Re-elaborate when a different PROGRAM is selected.
@@ -119,7 +121,7 @@ endif
 sim: $(ELABORATED)
 	@mkdir -p $(SIM_LOGS)
 	@echo "[$(SIM)] running $(TOP) for $(STOP_TIME) -> $(SIM_LOGS)/sim.log"
-	@cd $(SIM_OUT) && $(RUN) 2>&1 | tee $(SIM_LOGS)/sim.log
+	@cd $(SIM_OUT) && set -o pipefail && $(RUN) 2>&1 | tee $(SIM_LOGS)/sim.log
 	@$(if $(filter 1,$(WAVES)),echo "waveform: $(WAVE_FILE)")
 
 waves:
