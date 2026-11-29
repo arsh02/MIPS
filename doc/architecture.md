@@ -163,9 +163,9 @@ flowchart LR
 ## Memory system
 
 All instructions and data live in a single **256 × 32** memory, `SRAM_SP_WRAPPER`
-(`mem/SRAM_SP_WRAPPER.vhd`). It is a behavioural model that replaces the
-original Vivado `dist_mem_gen` v8.0 IP (now removed from the repository), with
-the same entity name, ports and behaviour:
+(`mem/SRAM_SP_WRAPPER.vhd`). It is synthesisable RTL that replaces the original
+Vivado `dist_mem_gen` v8.0 IP (now removed from the repository), with the same
+entity name, ports and behaviour:
 
 | Property | Value |
 |----------|-------|
@@ -177,10 +177,14 @@ the same entity name, ports and behaviour:
 Only one address can be used per cycle, so instruction fetch and data access
 take turns. The `MemoryController` decides who has the memory each cycle.
 
-The model loads the `.mif` with VHDL file I/O when simulation starts, so it is
-**simulation-only**. Synthesising this design needs a synthesisable memory with
-the same interface (e.g. a regenerated `dist_mem_gen` IP, or an inferred RAM
-initialised from the `.mif`).
+**Implementation:** a synchronous-write, asynchronous-read array that infers a
+distributed (LUT) RAM. Its initial contents come from an impure function that
+reads `INIT_FILE` (default `SRAM_SP_WRAPPER.mif`) at elaboration. That is the
+RAM-initialisation pattern from Vivado's VHDL templates, so the same `.mif`
+serves both simulation and synthesis. The file is opened relative to the tool's
+working directory. For synthesis, set the `INIT_FILE` generic to the `.mif`'s
+path, or make sure the file is in the synthesis run directory. The design has
+not yet been run through Vivado on this branch.
 
 ### Address map
 
@@ -207,7 +211,7 @@ initialises data memory. **Word 0 is never executed** (see
 [Start-up](#start-up)), so programs begin with a NOP.
 
 The default program is `mem/SRAM_SP_WRAPPER.mif`. The build copies it into the
-simulation run directory, where the memory model reads it.
+simulation run directory as `SRAM_SP_WRAPPER.mif` and elaborates there.
 
 ---
 
@@ -303,7 +307,7 @@ isn't reset and keeps fetching word 0.
 | `sll`       | R      | 0x00 / 0x00    | rd ← rt << shamt                             |
 | `srl`       | R      | 0x00 / 0x02    | rd ← rt >> shamt (logical)                   |
 | `sra`       | R      | 0x00 / 0x03    | rd ← rt >> shamt (arithmetic)                |
-| `slt`       | R      | 0x00 / 0x2A    | rd ← (rs < rt) signed (see [Known issues](#known-issues)) |
+| `slt`       | R      | 0x00 / 0x2A    | rd ← (rs < rt) signed                        |
 | `sltu`      | R      | 0x00 / 0x2B    | rd ← (rs < rt) unsigned                      |
 | `multu`     | R      | 0x00 / 0x19    | {HI, LO} ← rs × rt                           |
 | `mfhi`      | R      | 0x00 / 0x10    | rd ← HI                                      |
@@ -456,15 +460,14 @@ it overwrites the link value when it reaches WB.
 | `hdl/MUX_JUMP.vhd`          | `MUX_JUMP`         | MEM     | Next PC: jump target |
 | `hdl/MEMWBReg.vhd`          | `MEMWBReg`         | –       | MEM/WB pipeline register (load-data field present but commented out) |
 | `hdl/Data_Memory.vhd`       | `Data_Memory`      | WB      | Write-back mux (ALU result / load data). Despite the name, it contains no memory |
-| `mem/SRAM_SP_WRAPPER.vhd`   | `SRAM_SP_WRAPPER`  | FD/MEM  | Shared 256×32 single-port memory: behavioural model, loaded from `mem/SRAM_SP_WRAPPER.mif` (simulation only) |
+| `mem/SRAM_SP_WRAPPER.vhd`   | `SRAM_SP_WRAPPER`  | FD/MEM  | Shared 256×32 single-port RAM (synthesisable, distributed RAM), initialised from the `.mif` |
 
 ---
 
 ## Simulation
 
 The flow uses open-source tools: **nvc** (default) or **GHDL**. The source list
-is `scripts/sources.f`; the shared memory is the behavioural model
-`mem/SRAM_SP_WRAPPER.vhd`.
+is `scripts/sources.f`.
 
 ```sh
 make -C scripts setup              # check prerequisites
@@ -481,11 +484,11 @@ make -C scripts waves              # open in Surfer / GTKWave
 | Run directory, waveform| `sim/<sim>/`        |
 | Simulation log         | `sim/<sim>/logs/`   |
 
-**Program file:** the memory model loads `SRAM_SP_WRAPPER.mif` from the run
-directory, and `make sim` copies `mem/SRAM_SP_WRAPPER.mif` there.
-To run another program, pass a file that is also named `SRAM_SP_WRAPPER.mif`:
-`make -C scripts sim MIF=path/to/SRAM_SP_WRAPPER.mif`. The model reads it at run
-time, so no re-elaboration is needed.
+**Program file:** the memory reads `SRAM_SP_WRAPPER.mif` from the run directory
+when it is elaborated. `make` copies the image there under that name before
+elaborating, so any file can be used:
+`make -C scripts sim MIF=path/to/prog.mif`. Changing `MIF` re-elaborates
+automatically.
 
 **Testbench (`sim/TB.vhd`):**
 
@@ -513,7 +516,7 @@ time, so no re-elaboration is needed.
 ## Known issues
 
 The memory-controller and hazard items below were confirmed in simulation on
-this branch. All are fixed on the `harvard` branch.
+this branch. Items 1–8 are fixed on the `harvard` branch.
 
 1. **Load-use:** the instruction after a `lw` receives the load address, not the
    data (no stall, no detection).
@@ -530,12 +533,8 @@ this branch. All are fixed on the `harvard` branch.
 7. **`jr` priority:** `JRMUX` is last in the next-PC chain. A `jr` in EX
    overrides an older taken branch or jump resolving in MEM in the same cycle
    (from the code; not exercised by the test programs).
-8. **Signed `slt` with two negative operands** returns the inverted result. The
-   ALU compares the low 31 bits with `>` instead of `<`.
-9. **Word 0 is never executed** (start-up `EXHOLD` cycle).
-10. **No exceptions or interrupts**; undefined opcodes execute as NOPs.
-11. **No synthesisable memory:** the Xilinx IP was removed, and the remaining
-    `SRAM_SP_WRAPPER` model is simulation-only.
+8. **Word 0 is never executed** (start-up `EXHOLD` cycle).
+9. **No exceptions or interrupts**; undefined opcodes execute as NOPs.
 
 ---
 
@@ -543,7 +542,7 @@ this branch. All are fixed on the `harvard` branch.
 
 | Aspect | `princeton` (this branch) | `harvard` |
 |--------|---------------------------|-----------|
-| Memories | One shared 256×32 RAM (behavioural model, simulation only) | Separate 256×32 IMEM (ROM) and DMEM (RAM), synthesisable RTL |
+| Memories | One shared 256×32 single-port RAM, synthesisable RTL | Separate 256×32 IMEM (ROM) and DMEM (RAM), synthesisable RTL |
 | Code / data space | 64 / 128 words | 256 / 256 words |
 | Arbitration | `MemoryController` FSM | None needed |
 | `lw` / `sw` cost | +2 / +1 cycles | 0 (+1 only for load-use) |
@@ -553,4 +552,3 @@ this branch. All are fixed on the `harvard` branch.
 | Branches | Resolved in MEM, 2 delay slots, target off by one | 2-bit predictor in FD, verified in EX, 1-cycle mispredict penalty, no delay slots, standard MIPS target |
 | `j` / `jal` | 2 delay slots, `$31` = PC+8 written from FD | Redirect in FD (no penalty), `$31` = PC+4 written in WB |
 | `jr` | 1 delay slot | Squashes the wrong-path instruction |
-| `slt` | Bug with two negative operands | Fixed |

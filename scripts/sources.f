@@ -1,7 +1,7 @@
 # RTL source list for the open-source flow, in compile order.
 # Paths are relative to the repository root. '#' starts a comment.
 
-# --- Shared memory (behavioural model, simulation only) ---
+# --- Shared instruction/data memory (synthesisable RAM, initialised from the .mif) ---
 mem/SRAM_SP_WRAPPER.vhd
 
 # --- Design ---

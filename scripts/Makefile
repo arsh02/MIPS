@@ -16,7 +16,7 @@
 # Outputs:
 #   comp/<SIM>/work/          compiled libraries
 #   comp/<SIM>/logs/          compile.log, elab.log
-#   sim/<SIM>/                run directory, .mif copy, waveform
+#   sim/<SIM>/                run directory, SRAM_SP_WRAPPER.mif copy, waveform
 #   sim/<SIM>/logs/           sim.log
 #
 # Variables:
@@ -25,8 +25,12 @@
 #   STD        93 | 08  VHDL revision           (default: 93, matching Vivado)
 #   STOP_TIME  simulation length               (default: 10us; the TB never stops itself)
 #   WAVES      1 to dump waveforms             (default: 0)
+#   MIF        memory image, one binary word per line
+#                                              (default: mem/SRAM_SP_WRAPPER.mif)
 
 SHELL       := /bin/bash
+# .SHELLFLAGS needs GNU Make >= 3.82 (macOS ships 3.81), so recipes that pipe
+# through tee also run 'set -o pipefail' themselves.
 .SHELLFLAGS := -o pipefail -c
 
 SIM       ?= nvc
@@ -38,7 +42,7 @@ WAVES     ?= 0
 SCRIPTS   := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 ROOT      := $(abspath $(SCRIPTS)/..)
 FILELIST  := $(SCRIPTS)/sources.f
-MIF       := $(ROOT)/mem/SRAM_SP_WRAPPER.mif
+MIF       ?= $(ROOT)/mem/SRAM_SP_WRAPPER.mif
 
 COMP_OUT  := $(ROOT)/comp/$(SIM)
 COMP_LOGS := $(COMP_OUT)/logs
@@ -55,7 +59,6 @@ ifeq ($(SIM),nvc)
   NVC         := nvc --std=$(if $(IS_2008),2008,1993) --work=work:$(WORK)
   ANALYSE     = $(NVC) -a --relaxed $(SOURCES)
   ELABORATE   = $(NVC) -e $(TOP)
-  ELAB_DIR    := $(COMP_OUT)
   MKWORK      :=
   WAVE_FILE   := $(SIM_OUT)/$(TOP_LC).fst
   RUN         = $(NVC) -r $(TOP) --stop-time=$(STOP_TIME) \
@@ -65,9 +68,6 @@ else ifeq ($(SIM),ghdl)
   GHDL_FLAGS  := --std=$(if $(IS_2008),08,93c) -fsynopsys --workdir=$(WORK)
   ANALYSE     = ghdl -a $(GHDL_FLAGS) $(SOURCES)
   ELABORATE   = ghdl -e $(GHDL_FLAGS) $(TOP)
-  # GHDL's LLVM/GCC backends write the executable to the cwd at -e time,
-  # so elaborate in the run directory.
-  ELAB_DIR    := $(SIM_OUT)
   MKWORK      := $(WORK)
   WAVE_FILE   := $(SIM_OUT)/$(TOP_LC).ghw
   RUN         = ghdl -r $(GHDL_FLAGS) $(TOP) --stop-time=$(STOP_TIME) \
@@ -99,22 +99,29 @@ elab:    $(ELABORATED)
 $(ANALYSED): $(SOURCES) $(FILELIST) | check-tool
 	@mkdir -p $(MKWORK) $(COMP_LOGS)
 	@echo "[$(SIM)] analysing $(words $(SOURCES)) files (VHDL-$(STD)) -> $(COMP_LOGS)/compile.log"
-	@cd $(COMP_OUT) && $(ANALYSE) 2>&1 | tee $(COMP_LOGS)/compile.log
+	@cd $(COMP_OUT) && set -o pipefail && $(ANALYSE) 2>&1 | tee $(COMP_LOGS)/compile.log
 	@touch $@
 
-$(ELABORATED): $(ANALYSED)
+# SRAM_SP_WRAPPER initialises its contents from SRAM_SP_WRAPPER.mif in the
+# current directory. nvc does this during elaboration and GHDL at run time, so
+# the image is copied into the run directory and both steps run there. (GHDL's
+# LLVM/GCC backends also write the executable to the cwd at elaboration.)
+$(ELABORATED): $(ANALYSED) $(MIF)
 	@mkdir -p $(SIM_OUT)
-	@echo "[$(SIM)] elaborating $(TOP) -> $(COMP_LOGS)/elab.log"
-	@cd $(ELAB_DIR) && $(ELABORATE) 2>&1 | tee $(COMP_LOGS)/elab.log
-	@touch $@
+	@cp $(MIF) $(SIM_OUT)/SRAM_SP_WRAPPER.mif
+	@echo "[$(SIM)] elaborating $(TOP) with $(notdir $(MIF)) -> $(COMP_LOGS)/elab.log"
+	@cd $(SIM_OUT) && set -o pipefail && $(ELABORATE) 2>&1 | tee $(COMP_LOGS)/elab.log
+	@echo "$(MIF)" > $@
 
-# The memory model loads its .mif from the run directory, as Vivado's
-# simulator does, so the file is copied next to the simulation.
+# Re-elaborate when a different MIF is selected.
+ifneq ($(shell cat $(ELABORATED) 2>/dev/null),$(MIF))
+.PHONY: $(ELABORATED)
+endif
+
 sim: $(ELABORATED)
 	@mkdir -p $(SIM_LOGS)
-	@cp $(MIF) $(SIM_OUT)/
 	@echo "[$(SIM)] running $(TOP) for $(STOP_TIME) -> $(SIM_LOGS)/sim.log"
-	@cd $(SIM_OUT) && $(RUN) 2>&1 | tee $(SIM_LOGS)/sim.log
+	@cd $(SIM_OUT) && set -o pipefail && $(RUN) 2>&1 | tee $(SIM_LOGS)/sim.log
 	@$(if $(filter 1,$(WAVES)),echo "waveform: $(WAVE_FILE)")
 
 waves:

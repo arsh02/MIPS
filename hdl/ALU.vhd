@@ -6,7 +6,6 @@
 --   1100 mfhi  1101 mflo  1110 pass A (jr target)
 -- HI/LO is a register updated on the clock edge. Zero = '1' when the result is
 -- zero; inverted when BNECtrl = '1' so that Branch AND Zero means taken for bne.
--- Known issue: slt gives the inverted result when both operands are negative.
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.all;
@@ -109,7 +108,8 @@ begin
                         result <= x"00000000";
                       end if;
       when "1010" => if (a(31) = '1' and b(31) = '1') then
-                       if (a(30 downto 0) > b(30 downto 0)) then
+                       -- both negative: two's complement orders the same as the low bits
+                       if (a(30 downto 0) < b(30 downto 0)) then
                          result <= x"00000001";
                        else
                          result <= x"00000000";
